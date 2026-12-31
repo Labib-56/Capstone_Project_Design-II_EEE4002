@@ -1,0 +1,4 @@
+ai-edge-litert
+flask
+numpy
+opencv-python-headless

@@ -1,0 +1,23 @@
+# 1. Connect the Raspberry Pi and the phone to the same network.
+
+# 2. Power on the Raspberry Pi. NailGuard starts by itself after setup.
+
+# 3. Find the Pi's IP address (Raspberry Pi Terminal):
+hostname -I
+
+# 4. Open this in the phone's browser:
+http://<Pi IP address>:8000
+
+# 5. Tap "Take photo", or tap "Upload photo", zoom until one nail fills
+#    the outline, and tap "Analyze".
+
+# To restart NailGuard:
+sudo systemctl restart nailguard
+
+# To see its log:
+journalctl -u nailguard -n 30 --no-pager
+
+# To evaluate the model on a test folder with one subfolder per class
+# (ALM, Blue_finger, Clubbing, Healthy_Nail, Nail_Psoriasis, Pitting),
+# run this in the Codes folder:
+venv/bin/python evaluate.py /path/to/test

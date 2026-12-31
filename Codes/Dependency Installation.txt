@@ -1,0 +1,18 @@
+# Raspberry Pi Terminal (64-bit Raspberry Pi OS, Bookworm or Trixie):
+
+# Code 1: Download the project
+
+git clone https://github.com/Labib-56/Capstone_Project_Design-II_EEE4002.git
+cd Capstone_Project_Design-II_EEE4002/Codes
+
+
+# Code 2: Install everything and start NailGuard automatically at every boot
+
+bash setup.sh
+
+
+# To run it on a computer instead (photo upload only, no Pi Camera),
+# open a terminal in the Codes folder:
+
+pip install -r requirements.txt
+python app.py

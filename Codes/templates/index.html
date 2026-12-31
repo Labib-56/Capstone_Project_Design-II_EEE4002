@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>NailGuard</title>
+<style>
+@font-face{font-family:HS;font-weight:400;src:url(/static/la400.woff2);unicode-range:U+0000-00FF,U+2000-200B,U+2010-206F}
+@font-face{font-family:HS;font-weight:600;src:url(/static/la600.woff2);unicode-range:U+0000-00FF,U+2000-200B,U+2010-206F}
+:root{--ink:#17252b;--mute:#566a72;--line:#d5dfe2;--bg:#eef3f4;--act:#0b5e6b;--c:#566a72}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font:400 17px/1.55 HS,sans-serif;color:var(--ink);background:var(--bg);padding:16px}
+main{max-width:960px;margin:auto;display:grid;gap:20px}
+h1{font-size:20px;font-weight:600}h2{font-size:28px;line-height:1.3;font-weight:600}h3{font-size:17px;font-weight:600;margin-top:16px}
+.view{position:relative;aspect-ratio:1;width:min(100%,440px,calc(100vh - 32px));background:#17252b;border-radius:8px;overflow:hidden;margin:auto}
+.view img{width:100%;height:100%;object-fit:cover;display:block}
+.view canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.guide{pointer-events:none;position:absolute;inset:14% 24%;border:3px dashed #fff;border-radius:45% 45% 38% 38%}
+.side{display:grid;gap:14px;align-content:start}
+button,.file{font:600 18px/1.3 HS,sans-serif;min-height:52px;padding:12px 18px;border-radius:8px;border:2px solid var(--act);cursor:pointer;text-align:center;width:100%;display:block}
+.primary{background:var(--act);color:#fff}.file,.second{background:#fff;color:var(--act)}
+button:disabled{opacity:.55}:focus-visible,.file:focus-within{outline:3px solid #e0a100;outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--act)}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.urgent{--c:#a81e2d}.doctor{--c:#8a5200}.ok{--c:#1d6b3f}.unsure{--c:#4a5b63}
+.res h2{color:var(--c)}.en,.small{color:var(--mute);font-size:15px}
+.advice{background:var(--c);color:#fff;border-radius:8px;padding:12px 16px;margin-top:12px}
+.warn{background:#fff3cf;border-radius:8px;padding:10px 14px;margin-top:10px}
+ul{padding-left:22px}table{width:100%;border-collapse:collapse;font-size:15px}td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+summary{cursor:pointer;padding:12px 0 6px;font-weight:600}
+@media(min-width:640px),(orientation:landscape){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.view{margin:0;position:sticky;top:16px}}
+</style></head><body><main>
+<div class="view"><img id="pic" alt="" hidden><canvas id="cv" width="900" height="900" hidden></canvas><div class="guide" id="guide" {{ '' if camera else 'hidden' }}></div></div>
+<div class="side" id="start"><h1>NailGuard</h1>
+<p>{% if camera %}Place one fingernail inside the outline, then take the photo.{% else %}Camera not found. Upload a photo of the nail instead.{% endif %} Remove any nail polish first.</p>
+{% if camera %}<button class="primary" id="shot">Take photo</button>{% endif %}
+<label class="file">Upload photo<input type="file" id="file" accept="image/*"></label>
+<p id="msg" role="status"></p></div>
+<div class="side" id="crop" hidden><h1>Fit the nail inside the outline</h1>
+<p>Drag to move the photo and zoom in until one nail almost fills the outline.</p>
+<label>Zoom<input type="range" id="zoom" min="1" max="8" step="0.01" value="1"></label>
+<button class="primary" id="go">Analyze</button><button class="second" id="cancel">Cancel</button><p id="msg2" role="status"></p></div>
+<div id="res" class="res" hidden aria-live="polite"></div>
+</main><script>
+const $=i=>document.getElementById(i),cam={{ 'true' if camera else 'false' }};let live=cam;
+function tick(){if(!live)return;const i=new Image();i.onload=()=>{if(live){$('pic').src=i.src;$('pic').hidden=false}setTimeout(tick,120)};i.onerror=()=>setTimeout(tick,1000);i.src='/frame.jpg?'+Date.now()}
+async function send(url,body){live=false;const b=document.querySelectorAll('button,input');b.forEach(e=>e.disabled=true);$('msg').textContent=$('msg2').textContent='Analyzing…';
+ try{const r=await fetch(url,{method:'POST',body}),d=await r.json();if(!r.ok)throw Error(d.error);show(d);$('msg').textContent=$('msg2').textContent=''}
+ catch(e){$('msg').textContent=e instanceof TypeError||e instanceof SyntaxError?'No response from the Raspberry Pi. Check the connection and try again.':e.message;$('msg2').textContent=$('msg').textContent;if(cam&&$('crop').hidden){live=true;tick()}}
+ b.forEach(e=>e.disabled=false);if($('file'))$('file').value=''}
+function show(d){$('crop').hidden=$('cv').hidden=true;$('pic').src=d.image;$('pic').hidden=false;$('guide').hidden=true;$('start').hidden=true;const e=$('res');e.className='res '+d.level;e.hidden=false;
+ e.innerHTML=`<h2>${d.name}</h2><p class="en">${d.en}${d.certain?` · Model score ${d.score}%`:''}</p>
+ ${d.warnings.map(w=>`<p class="warn">${w}</p>`).join('')}<p class="advice">${d.advice}</p>
+ ${d.diseases.length?`<h3>Conditions this may be linked to</h3><ul>${d.diseases.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}
+ <p style="margin-top:12px">${d.note}</p><details><summary>Scores for all classes</summary><table>${d.scores.map(s=>`<tr><td>${s.name}</td><td>${s.pct}%</td></tr>`).join('')}</table></details>
+ <p class="small" style="margin:12px 0">This is an initial screening, not a diagnosis. Only a doctor’s examination can confirm a disease.</p><button class="second" id="again">Check another nail</button>`;
+ $('again').onclick=()=>{e.hidden=true;$('start').hidden=false;$('guide').hidden=!cam;$('pic').hidden=!cam;live=cam;tick();scrollTo(0,0)};scrollTo(0,0)}
+if($('shot'))$('shot').onclick=()=>send('/capture');
+// Uploaded photos: a square crop around the nail is sent to the model
+let im,cx,cy,z=1;const cv=$('cv'),pts=new Map();
+const side=()=>Math.min(im.naturalWidth,im.naturalHeight)/z;
+function draw(){const s=side(),W=im.naturalWidth,H=im.naturalHeight;cx=Math.min(W,Math.max(0,cx));cy=Math.min(H,Math.max(0,cy));
+ const x=cv.getContext('2d'),k=900/s;x.fillStyle='#808080';x.fillRect(0,0,900,900);x.imageSmoothingQuality='high';x.drawImage(im,(s/2-cx)*k,(s/2-cy)*k,W*k,H*k)}
+function zoomTo(v){z=Math.min(8,Math.max(1,v));$('zoom').value=z;draw()}
+function leave(){$('crop').hidden=cv.hidden=true;$('start').hidden=false;$('guide').hidden=!cam;$('pic').hidden=true;$('msg').textContent=$('msg2').textContent='';live=cam;tick()}
+$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;const u=URL.createObjectURL(f),i=new Image();
+ i.onload=()=>{URL.revokeObjectURL(u);im=i;cx=i.naturalWidth/2;cy=i.naturalHeight/2;live=false;$('pic').hidden=$('start').hidden=true;cv.hidden=$('guide').hidden=$('crop').hidden=false;$('msg2').textContent='';zoomTo(1);scrollTo(0,0)};
+ i.onerror=()=>$('msg').textContent='Could not open that photo. Use a JPG or PNG.';i.src=u;$('file').value=''};
+$('zoom').oninput=()=>zoomTo(+$('zoom').value);
+cv.onwheel=e=>{e.preventDefault();zoomTo(z*(e.deltaY<0?1.1:1/1.1))};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])};
+cv.onpointerup=cv.onpointercancel=e=>pts.delete(e.pointerId);
+cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY],k=side()/cv.clientWidth,m=pts.size;
+ cx-=(n[0]-o[0])*k/m;cy-=(n[1]-o[1])*k/m;
+ if(m===2){const q=[...pts].find(p=>p[0]!==e.pointerId)[1],d=p=>Math.hypot(p[0]-q[0],p[1]-q[1])||1;zoomTo(z*d(n)/d(o))}else draw();pts.set(e.pointerId,n)};
+$('cancel').onclick=leave;
+$('go').onclick=()=>cv.toBlob(b=>{const f=new FormData();f.append('photo',b,'nail.jpg');send('/upload',f)},'image/jpeg',.95);
+tick()</script></body></html>
